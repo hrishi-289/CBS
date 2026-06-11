@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Profile — ROOM/BOARD{% endblock %}
+{% block content %}
+<div class="sheet">
+  <h2><small>What goes on your notes</small>Your details</h2>
+  <form method="post" class="form-grid">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="fld"><label>Display name</label><input name="name" value="{{ current_user.name }}" maxlength="120"></div>
+    <div class="fld"><label>Company (always on notes)</label><input name="company" value="{{ current_user.company }}" maxlength="120"></div>
+    <div class="fld"><label>Department (always on notes)</label><input name="department" value="{{ current_user.department }}" maxlength="120"></div>
+    <div class="fld"><label>Phone (for the contact QR)</label><input name="phone" value="{{ current_user.phone }}" maxlength="40" placeholder="+1 555 0100"></div>
+    <div class="form-actions"><button class="btn dark" type="submit">Save</button></div>
+  </form>
+  <p class="empty">Company, department and your reason always show on a note. Your name and contact QR only show when you tick them while pinning.</p>
+</div>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Pick a wall — ROOM/BOARD{% endblock %}
+{% block content %}
+<div class="hero">
+  <div class="kicker">Step one — where are you?</div>
+  <h1 class="big">Pick a wall.</h1>
+  <p class="sub">Every location has its own wall of rooms. Pick yours and <b>go find a gap</b>.</p>
+</div>
+<div class="rooms">
+  {% for loc in locations %}
+  <a class="room-card" href="{{ url_for('main.location_wall', location_id=loc.id) }}" style="--tilt:{{ ['-1.1','0.9','-0.7','1.2'][loop.index0 % 4] }}deg; --d:{{ 0.08 * loop.index0 + 0.15 }}s">
+    <div class="room-info">
+      <div class="room-name">{{ loc.name }}</div>
+      {% if loc.notes %}<div class="room-sub">{{ loc.notes }}</div>{% endif %}
+      <div class="open-hint">see the rooms</div>
+    </div>
+  </a>
+  {% else %}
+  <p class="empty">No locations yet — ask an admin to put one up.</p>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Admin — ROOM/BOARD{% endblock %}
+{% block content %}
+{% set tabs = [
+  ('admin.rooms', 'Rooms'),
+  ('admin.locations', 'Locations'),
+  ('admin.users', 'Users'),
+  ('admin.kiosks', 'Companion devices'),
+  ('admin.bookings', 'Bookings'),
+  ('admin.settings', 'AD settings'),
+] %}
+<div class="hero" style="padding-bottom:0">
+  <div class="kicker">Behind the wall</div>
+  <h1 class="big" style="font-size:clamp(30px,5vw,56px)">Admin</h1>
+</div>
+<nav class="admin-tabs">
+  {% for ep, label in tabs %}
+  <a href="{{ url_for(ep) }}" class="{{ 'sel' if request.endpoint == ep }}">{{ label }}</a>
+  {% endfor %}
+</nav>
+<div class="admin-body">
+{% block admin %}{% endblock %}
+</div>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "admin/layout.html" %}
+{% block admin %}
+<table class="grid">
+  <tr><th>User</th><th>Source</th><th>Role</th><th>Company / Dept</th><th>Phone</th><th>Active</th></tr>
+  {% for u in users %}
+  <tr>
+    <td><b>{{ u.username }}</b><br><span class="mono" style="font-size:11px;color:var(--ink-soft)">{{ u.name }} {{ u.email }}</span></td>
+    <td class="mono">{{ u.auth_source }}</td>
+    <td class="mono">{{ u.role }}</td>
+    <td class="mono">{{ u.company }}{% if u.department %} · {{ u.department }}{% endif %}</td>
+    <td class="mono">{{ u.phone }}</td>
+    <td class="mono">{{ '✔' if u.active else '—' }}</td>
+  </tr>
+  <tr><td colspan="6"><details class="editor"><summary>Edit {{ u.username }}</summary>
+    <form method="post" action="{{ url_for('admin.user_edit', user_id=u.id) }}" class="form-grid">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="fld"><label>Display name</label><input name="name" value="{{ u.name }}"></div>
+      <div class="fld"><label>Email</label><input name="email" value="{{ u.email }}"></div>
+      <div class="fld"><label>Company</label><input name="company" value="{{ u.company }}"></div>
+      <div class="fld"><label>Department</label><input name="department" value="{{ u.department }}"></div>
+      <div class="fld"><label>Phone</label><input name="phone" value="{{ u.phone }}"></div>
+      <div class="fld"><label>Role</label>
+        <select name="role"><option value="user" {{ 'selected' if u.role == 'user' }}>user</option><option value="admin" {{ 'selected' if u.role == 'admin' }}>admin</option></select>
+      </div>
+      {% if u.auth_source == 'local' %}
+      <div class="fld"><label>New password (blank = keep)</label><input name="password" type="password" autocomplete="new-password"></div>
+      {% endif %}
+      <div class="fld check"><input type="checkbox" id="uact-{{ u.id }}" name="active" {{ 'checked' if u.active }}><label for="uact-{{ u.id }}">Active</label></div>
+      <div class="form-actions"><button class="btn dark" type="submit">Save user</button></div>
+    </form>
+  </details></td></tr>
+  {% endfor %}
+</table>
+<details class="editor">
+  <summary>+ Add a local user</summary>
+  <form method="post" action="{{ url_for('admin.user_create') }}" class="form-grid">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="fld"><label>Username</label><input name="username" required></div>
+    <div class="fld"><label>Password</label><input name="password" type="password" required autocomplete="new-password"></div>
+    <div class="fld"><label>Display name</label><input name="name"></div>
+    <div class="fld"><label>Email</label><input name="email"></div>
+    <div class="fld"><label>Company</label><input name="company"></div>
+    <div class="fld"><label>Department</label><input name="department"></div>
+    <div class="fld"><label>Phone</label><input name="phone"></div>
+    <div class="fld"><label>Role</label><select name="role"><option value="user">user</option><option value="admin">admin</option></select></div>
+    <div class="form-actions"><button class="btn dark" type="submit">Create user</button></div>
+  </form>
+</details>
+<p class="empty">Azure AD users appear here automatically after their first Microsoft sign-in.</p>
+{% endblock %}

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ kiosk.name }} — ROOM/BOARD</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body class="kiosk">
+<div class="kwrap {{ kiosk.orientation }}" id="kwrap">
+  <div class="khead-bar">
+    <div class="klogo">ROOM<em>/</em>BOARD <span style="font-family:var(--mono);font-size:11px;letter-spacing:.12em;color:var(--ink-soft)">· {{ kiosk.name|upper }}</span></div>
+    <div class="kclock"><span id="k-date">—</span><b id="k-clock">—:—</b></div>
+  </div>
+  <div class="kcols-full" id="k-cols"></div>
+</div>
+<script>window.KIOSK_TOKEN = {{ kiosk.token | tojson }};</script>
+<script src="{{ url_for('static', filename='js/kiosk.js') }}"></script>
+</body>
+</html>

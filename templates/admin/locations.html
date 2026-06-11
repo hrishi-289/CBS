@@ -1,0 +1,35 @@
+{% extends "admin/layout.html" %}
+{% block admin %}
+<table class="grid">
+  <tr><th>Name</th><th>Notes</th><th>Rooms</th><th></th></tr>
+  {% for loc in locations %}
+  <tr>
+    <td>
+      <form method="post" action="{{ url_for('admin.location_edit', location_id=loc.id) }}" style="display:flex;gap:8px;flex-wrap:wrap">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input name="name" value="{{ loc.name }}" required>
+        <input name="notes" value="{{ loc.notes }}" placeholder="notes">
+        <button class="btn" type="submit">save</button>
+      </form>
+    </td>
+    <td class="mono">{{ loc.notes }}</td>
+    <td class="mono">{{ loc.rooms.count() }}</td>
+    <td>
+      <form class="inline-form" method="post" action="{{ url_for('admin.location_delete', location_id=loc.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn danger" type="submit">delete</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+<details class="editor" open>
+  <summary>+ Add a location</summary>
+  <form method="post" action="{{ url_for('admin.location_create') }}" class="form-grid">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="fld"><label>Name</label><input name="name" required placeholder="HQ — Floor 3"></div>
+    <div class="fld"><label>Notes</label><input name="notes" placeholder="North wing wall"></div>
+    <div class="form-actions"><button class="btn dark" type="submit">Add location</button></div>
+  </form>
+</details>
+{% endblock %}

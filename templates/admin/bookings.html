@@ -1,0 +1,33 @@
+{% extends "admin/layout.html" %}
+{% block admin %}
+<form method="get" style="display:flex;gap:10px;align-items:center">
+  <select name="room_id" class="fld" style="border:2px solid var(--ink);padding:8px;font-family:var(--mono);font-size:12px;background:#fff">
+    <option value="">All rooms</option>
+    {% for r in rooms %}<option value="{{ r.id }}" {{ 'selected' if room_id == r.id }}>{{ r.name }}</option>{% endfor %}
+  </select>
+  <button class="btn" type="submit">filter</button>
+</form>
+<table class="grid">
+  <tr><th></th><th>Date</th><th>Time</th><th>Room</th><th>Reason</th><th>Booked by</th><th>Company / Dept</th><th>Privacy</th><th></th></tr>
+  {% for b in bookings %}
+  <tr>
+    <td><span class="swatch" style="display:inline-block;width:14px;height:14px;border:2px solid var(--ink);background:{{ b.color }}"></span></td>
+    <td class="mono">{{ b.date.strftime('%a %d %b') }}</td>
+    <td class="mono">{{ '%02d:%02d'|format(b.start_min // 60, b.start_min % 60) }}–{{ '%02d:%02d'|format(b.end_min // 60, b.end_min % 60) }}</td>
+    <td class="mono">{{ b.room.name }}</td>
+    <td>{{ b.title }}</td>
+    <td class="mono">{{ b.user.username }}</td>
+    <td class="mono">{{ b.company }}{% if b.department %} · {{ b.department }}{% endif %}</td>
+    <td class="mono">{{ 'name' if b.show_name }} {{ 'QR' if b.show_contact }}</td>
+    <td>
+      <form class="inline-form" method="post" action="{{ url_for('admin.booking_delete', booking_id=b.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn danger" type="submit">peel</button>
+      </form>
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="9"><p class="empty">No notes on the wall.</p></td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

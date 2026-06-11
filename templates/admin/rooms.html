@@ -1,0 +1,51 @@
+{% extends "admin/layout.html" %}
+{% macro room_form(action, room=None) %}
+<form method="post" action="{{ action }}" enctype="multipart/form-data" class="form-grid">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="fld"><label>Name</label><input name="name" value="{{ room.name if room else '' }}" required></div>
+  <div class="fld"><label>Location</label>
+    <select name="location_id">
+      {% for loc in locations %}<option value="{{ loc.id }}" {{ 'selected' if room and room.location_id == loc.id }}>{{ loc.name }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="fld"><label>Capacity (seats)</label><input name="capacity" type="number" min="1" value="{{ room.capacity if room else 6 }}"></div>
+  <div class="fld"><label>Subtitle</label><input name="subtitle" value="{{ room.subtitle if room else '' }}" placeholder="South corner · all glass"></div>
+  <div class="fld"><label>Amenities (comma separated)</label><input name="amenities" value="{{ room.amenities|join(', ') if room else '' }}" placeholder="4K screen, Whiteboard wall"></div>
+  <div class="fld"><label>Opens (hour 0–23)</label><input name="open_hour" type="number" min="0" max="23" value="{{ (room.open_min // 60) if room else 8 }}"></div>
+  <div class="fld"><label>Closes (hour 1–24)</label><input name="close_hour" type="number" min="1" max="24" value="{{ (room.close_min // 60) if room else 20 }}"></div>
+  <div class="fld"><label>Slot snap (minutes)</label>
+    <select name="slot_minutes">{% for s in [15, 30, 60] %}<option value="{{ s }}" {{ 'selected' if room and room.slot_minutes == s }}>{{ s }}</option>{% endfor %}</select>
+  </div>
+  <div class="fld"><label>Bookable days in advance</label><input name="advance_days" type="number" min="0" max="90" value="{{ room.advance_days if room else 7 }}"></div>
+  <div class="fld"><label>Photo (png/jpg/webp)</label><input name="image" type="file" accept=".png,.jpg,.jpeg,.webp"></div>
+  <div class="fld"><label>Description</label><textarea name="description">{{ room.description if room else '' }}</textarea></div>
+  <div class="fld check"><input type="checkbox" id="act-{{ room.id if room else 'new' }}" name="active" {{ 'checked' if (room and room.active) or not room }}><label for="act-{{ room.id if room else 'new' }}">Active (bookable)</label></div>
+  <div class="form-actions"><button class="btn dark" type="submit">{{ 'Save room' if room else 'Add room' }}</button></div>
+</form>
+{% endmacro %}
+{% block admin %}
+<table class="grid">
+  <tr><th>Room</th><th>Location</th><th>Seats</th><th>Hours</th><th>Advance</th><th>Active</th><th></th></tr>
+  {% for r in rooms %}
+  <tr>
+    <td><b>{{ r.name }}</b><br><span class="mono" style="font-size:11px;color:var(--ink-soft)">{{ r.subtitle }}</span></td>
+    <td class="mono">{{ r.location.name }}</td>
+    <td class="mono">{{ r.capacity }}</td>
+    <td class="mono">{{ '%02d:00–%02d:00'|format(r.open_min // 60, r.close_min // 60) }}</td>
+    <td class="mono">{{ r.advance_days }}d</td>
+    <td class="mono">{{ '✔' if r.active else '—' }}</td>
+    <td>
+      <form class="inline-form" method="post" action="{{ url_for('admin.room_delete', room_id=r.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn danger" type="submit">delete</button>
+      </form>
+    </td>
+  </tr>
+  <tr><td colspan="7"><details class="editor"><summary>Edit {{ r.name }}</summary>{{ room_form(url_for('admin.room_edit', room_id=r.id), r) }}</details></td></tr>
+  {% endfor %}
+</table>
+<details class="editor" {{ 'open' if not rooms }}>
+  <summary>+ Add a room</summary>
+  {{ room_form(url_for('admin.room_create')) }}
+</details>
+{% endblock %}

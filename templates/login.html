@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Sign the wall — ROOM/BOARD{% endblock %}
+{% block content %}
+<div class="login-wrap">
+  <form class="login-note" method="post" action="{{ url_for('auth.login') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h2>sign in to pin a room ✎</h2>
+    <div class="field">
+      <label for="username">Username</label>
+      <input id="username" name="username" autocomplete="username" autofocus required>
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+    </div>
+    <button class="pin-btn" type="submit">📌 Pin me in</button>
+    {% if azure_ready %}
+    <div class="login-or">— or —</div>
+    <a class="ms-btn" href="{{ url_for('auth.azure_start') }}">
+      <svg width="15" height="15" viewBox="0 0 21 21"><rect x="0" y="0" width="10" height="10" fill="#f25022"/><rect x="11" y="0" width="10" height="10" fill="#7fba00"/><rect x="0" y="11" width="10" height="10" fill="#00a4ef"/><rect x="11" y="11" width="10" height="10" fill="#ffb900"/></svg>
+      Sign in with Microsoft
+    </a>
+    {% endif %}
+  </form>
+</div>
+{% endblock %}

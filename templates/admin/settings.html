@@ -1,0 +1,26 @@
+{% extends "admin/layout.html" %}
+{% block admin %}
+<form method="post" class="form-grid">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="fld check" style="grid-column:1/-1">
+    <input type="checkbox" id="az-en" name="azure_enabled" {{ 'checked' if azure_enabled }}>
+    <label for="az-en"><b>Enable "Sign in with Microsoft" (Azure AD / Entra ID)</b></label>
+  </div>
+  <div class="fld"><label>Directory (tenant) ID</label><input name="tenant_id" value="{{ tenant_id }}" placeholder="00000000-0000-0000-0000-000000000000"></div>
+  <div class="fld"><label>Application (client) ID</label><input name="client_id" value="{{ client_id }}" placeholder="00000000-0000-0000-0000-000000000000"></div>
+  <div class="fld"><label>Client secret {{ '(saved — leave blank to keep)' if has_secret else '' }}</label><input name="client_secret" type="password" autocomplete="new-password" placeholder="{{ '••••••••' if has_secret else 'paste secret value' }}"></div>
+  <div class="form-actions"><button class="btn dark" type="submit">Save settings</button></div>
+</form>
+<div class="form-grid full">
+  <div>
+    <b>Azure setup checklist</b>
+    <ol style="margin:10px 0 0 18px;line-height:1.9;font-size:13.5px">
+      <li>Azure Portal → Entra ID → App registrations → <b>New registration</b>.</li>
+      <li>Add a <b>Web</b> redirect URI: <code class="mono">https://&lt;this-server&gt;/auth/azure/callback</code></li>
+      <li>Certificates &amp; secrets → new client secret → paste its <b>value</b> above.</li>
+      <li>Copy the tenant ID and client ID from the app's Overview page.</li>
+      <li>Users sign in with Microsoft; accounts are created here automatically on first login.</li>
+    </ol>
+  </div>
+</div>
+{% endblock %}

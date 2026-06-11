@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}{{ room.name }} — ROOM/BOARD{% endblock %}
+{% block content %}
+<div class="board-head">
+  <a class="back" href="{{ url_for('main.location_wall', location_id=room.location_id) }}">← THE WALL</a>
+  <div class="board-title"><small id="b-sub">{{ selected_date }} · {{ room.subtitle or room.location.name }}</small><span>{{ room.name }}</span></div>
+  <div class="board-meta" id="b-meta"></div>
+</div>
+<div class="date-strip">
+  {% for d in dates %}
+  <a class="date-chip {{ 'sel' if d.iso == selected_date }}" href="{{ url_for('main.board', room_id=room.id, date=d.iso) }}">
+    <span class="dow">{{ d.label.split(' ')[0] }}</span> {{ d.label.split(' ')[1] }}{% if d.today %} · TODAY{% endif %}
+  </a>
+  {% endfor %}
+</div>
+<p class="board-hint">✎ <b>click anywhere on the timeline</b> to grab a slot — your note gets written on the spot.</p>
+<div class="board-scroll" id="board-scroll">
+  <div class="board-inner">
+    <div class="ruler" id="ruler"></div>
+    <div class="track" id="track"></div>
+  </div>
+</div>
+
+<!-- composer -->
+<div class="backdrop" id="backdrop"></div>
+<div class="composer" id="composer" role="dialog" aria-label="New booking note">
+  <div class="stamp"><span id="c-time">—</span><button class="x" id="c-close" aria-label="Cancel">✕</button></div>
+  <div class="hand-field f-title" id="hf-title">
+    <div class="mirror"></div>
+    <span class="pen">✎</span>
+    <input id="in-title" maxlength="80" aria-label="Reason for booking" autocomplete="off">
+  </div>
+  <div class="row2">
+    <div class="durs" id="durs"></div>
+    <div class="swatches" id="swatches"></div>
+  </div>
+  <div class="privacy">
+    <span class="always">On the note: {{ current_user.company or '—' }} · {{ current_user.department or '—' }} · your reason</span>
+    <label><input type="checkbox" id="p-name"> also sign my name ({{ current_user.name or current_user.username }})</label>
+    {% if current_user.phone %}
+    <label><input type="checkbox" id="p-contact"> add my contact QR (scan to call)</label>
+    {% else %}
+    <label class="off"><input type="checkbox" disabled> add my contact QR — <a href="{{ url_for('main.profile') }}">add a phone first</a></label>
+    {% endif %}
+  </div>
+  <div class="err" id="c-err"></div>
+  <button class="pin-btn" id="pin-btn">📌 Pin it to the board</button>
+</div>
+
+<!-- reschedule request dialog -->
+<div class="composer" id="resched" role="dialog" aria-label="Request reschedule" style="--cc:var(--note-b)">
+  <div class="stamp"><span id="r-whose">—</span><button class="x" id="r-close" aria-label="Cancel">✕</button></div>
+  <div class="plain-label">Could you move your note? Propose a new slot:</div>
+  <div class="plain-label">Date</div>
+  <select id="r-date">
+    {% for d in dates %}<option value="{{ d.iso }}">{{ d.label }}{% if d.today %} (today){% endif %}</option>{% endfor %}
+  </select>
+  <div class="plain-label">From — to</div>
+  <div style="display:flex;gap:8px">
+    <select id="r-start" style="flex:1"></select>
+    <select id="r-end" style="flex:1"></select>
+  </div>
+  <div class="plain-label">A note for them</div>
+  <textarea id="r-msg" maxlength="300" placeholder="any chance you could shift this? we have a client call…"></textarea>
+  <div id="r-qr-wrap" style="display:none;margin-top:10px;text-align:center">
+    <div class="plain-label">or call them directly</div>
+    <img id="r-qr" alt="Contact QR" style="width:96px;height:96px;border:2px solid var(--ink);background:#fff">
+  </div>
+  <div class="err" id="r-err"></div>
+  <button class="pin-btn" id="r-send">↺ Send the request</button>
+</div>
+
+<script id="cfg" type="application/json">{{ {
+  "room": {"id": room.id, "name": room.name, "capacity": room.capacity,
+            "open_min": room.open_min, "close_min": room.close_min,
+            "slot_minutes": room.slot_minutes},
+  "date": selected_date,
+  "is_today": selected_date == dates[0].iso,
+  "has_phone": current_user.phone != "",
+  "csrf": csrf_token()
+} | tojson }}</script>
+<script src="{{ url_for('static', filename='js/board.js') }}"></script>
+{% endblock %}

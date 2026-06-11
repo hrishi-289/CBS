@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}My notes — ROOM/BOARD{% endblock %}
+{% block content %}
+<div class="sheet">
+  <h2><small>Yours on the wall</small>My notes</h2>
+  <div class="card-list">
+    {% for b in mine %}
+    <div class="row-card">
+      <span class="swatch" style="background:{{ b.color }}"></span>
+      <span class="what">{{ b.title }}</span>
+      <span class="meta2">{{ b.room.name }} · {{ b.date.strftime('%a %d %b') }} · {{ fmt_min(b.start_min) }} — {{ fmt_min(b.end_min) }}</span>
+      <span class="meta2">
+        {% if b.show_name %}<span class="tag ok">name shown</span>{% endif %}
+        {% if b.show_contact %}<span class="tag ok">QR shown</span>{% endif %}
+      </span>
+      <span class="spacer"></span>
+      <a class="btn" href="{{ url_for('main.board', room_id=b.room_id, date=b.date.isoformat()) }}">open board</a>
+      <button class="btn danger" data-del="{{ b.id }}">peel off</button>
+    </div>
+    {% else %}
+    <p class="empty">Nothing pinned yet — go grab a room.</p>
+    {% endfor %}
+  </div>
+
+  <h2><small>Someone's asking</small>Reschedule requests</h2>
+  <div class="card-list">
+    {% for r in incoming %}
+    <div class="row-card">
+      <span class="what">“{{ r.message or 'any chance you could move this?' }}”</span>
+      <span class="meta2">on: {{ r.booking.title }} · {{ r.booking.room.name }} · {{ r.booking.date.strftime('%a %d %b') }}</span>
+      <span class="meta2">proposed: {{ r.proposed_date.strftime('%a %d %b') }} · {{ fmt_min(r.proposed_start_min) }} — {{ fmt_min(r.proposed_end_min) }}</span>
+      <span class="spacer"></span>
+      <button class="btn dark" data-accept="{{ r.id }}">accept &amp; move</button>
+      <button class="btn" data-decline="{{ r.id }}">decline</button>
+    </div>
+    {% else %}
+    <p class="empty">No one's asking for your slots.</p>
+    {% endfor %}
+  </div>
+
+  <h2><small>You asked them</small>Sent requests</h2>
+  <div class="card-list">
+    {% for r in outgoing %}
+    <div class="row-card">
+      <span class="what">{{ r.booking.title }}</span>
+      <span class="meta2">{{ r.booking.room.name }} · proposed {{ r.proposed_date.strftime('%a %d %b') }} {{ fmt_min(r.proposed_start_min) }}</span>
+      <span class="spacer"></span>
+      {% if r.status == 'pending' %}<span class="tag wait">waiting</span>
+      {% elif r.status == 'accepted' %}<span class="tag ok">accepted</span>
+      {% else %}<span class="tag bad">declined</span>{% endif %}
+    </div>
+    {% else %}
+    <p class="empty">You haven't asked anyone to move.</p>
+    {% endfor %}
+  </div>
+</div>
+<script>
+const CSRF = document.querySelector('meta[name=csrf]').content;
+async function hit(url){
+  const res = await fetch(url, {method:'POST', headers:{'X-CSRF': CSRF, 'Content-Type':'application/json'}});
+  const data = await res.json().catch(()=>({}));
+  if(!res.ok){ alert(data.error || 'something went wrong'); return; }
+  location.reload();
+}
+document.querySelectorAll('[data-accept]').forEach(b=>b.addEventListener('click',()=>hit('/api/requests/'+b.dataset.accept+'/accept')));
+document.querySelectorAll('[data-decline]').forEach(b=>b.addEventListener('click',()=>hit('/api/requests/'+b.dataset.decline+'/decline')));
+document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async ()=>{
+  if(!confirm('Peel this note off the board?')) return;
+  const res = await fetch('/api/bookings/'+b.dataset.del, {method:'DELETE', headers:{'X-CSRF': CSRF}});
+  if(res.ok) location.reload(); else alert('could not remove');
+}));
+</script>
+{% endblock %}

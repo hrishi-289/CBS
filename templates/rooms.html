@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ location.name }} — ROOM/BOARD{% endblock %}
+{% block content %}
+<div class="hero">
+  <div class="kicker">{{ location.name }}{% if location.notes %} — {{ location.notes }}{% endif %}</div>
+  <h1 class="big">Grab a room.<br>Pin it down.</h1>
+  <p class="sub">Pick a room off the wall, find a gap on the timeline, and <b>slap a sticky note on it</b>. Your company, department and reason go on the note — your name and contact only if you choose.</p>
+</div>
+<div class="rooms">
+  {% for c in cards %}
+  {% set r = c.room %}
+  <a class="room-card" href="{{ url_for('main.board', room_id=r.id) }}" style="--tilt:{{ ['-1.1','0.9','-0.7','1.2'][loop.index0 % 4] }}deg; --d:{{ 0.08 * loop.index0 + 0.15 }}s">
+    <div class="photo">
+      <span class="tape"></span>
+      <svg class="fallback" viewBox="0 0 400 200" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="200" fill="#DADAD4"/><rect x="20" y="20" width="360" height="180" fill="#fff" stroke="#20242B" stroke-width="4"/><line x1="110" y1="20" x2="110" y2="200" stroke="#20242B" stroke-width="3"/><line x1="290" y1="20" x2="290" y2="200" stroke="#20242B" stroke-width="3"/><ellipse cx="200" cy="150" rx="86" ry="26" fill="#2742F5" opacity=".9"/><ellipse cx="200" cy="144" rx="86" ry="26" fill="#fff" stroke="#20242B" stroke-width="4"/><circle cx="120" cy="118" r="13" fill="#20242B"/><circle cx="200" cy="104" r="13" fill="#20242B"/><circle cx="280" cy="118" r="13" fill="#20242B"/></svg>
+      {% if r.image %}<img src="{{ url_for('static', filename='uploads/' + r.image) }}" alt="" loading="lazy" onerror="this.remove()">{% endif %}
+      <span class="status {{ 'busy' if c.status.busy }}"><i></i>{{ c.status.label }}</span>
+    </div>
+    <div class="room-info">
+      <div class="room-name">{{ r.name }}<span class="cap">⌂ {{ r.capacity }} seats</span></div>
+      {% if r.subtitle %}<div class="room-sub">{{ r.subtitle }}</div>{% endif %}
+      {% if r.amenities %}<div class="amen">{% for a in r.amenities %}<span>{{ a }}</span>{% endfor %}</div>{% endif %}
+      <div class="open-hint">open the board</div>
+    </div>
+  </a>
+  {% else %}
+  <p class="empty">No rooms on this wall yet.</p>
+  {% endfor %}
+</div>
+<div class="foot"><span>{{ location.name }}</span><span><i class="dot"></i>{{ pins_today }} pins today · Notes are sacred — peel responsibly</span></div>
+{% endblock %}
