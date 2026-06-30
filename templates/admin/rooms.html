@@ -17,6 +17,20 @@
     <select name="slot_minutes">{% for s in [15, 30, 60] %}<option value="{{ s }}" {{ 'selected' if room and room.slot_minutes == s }}>{{ s }}</option>{% endfor %}</select>
   </div>
   <div class="fld"><label>Bookable days in advance</label><input name="advance_days" type="number" min="0" max="90" value="{{ room.advance_days if room else 7 }}"></div>
+  <div class="fld"><label>Max booking duration (hours)</label>
+    <select name="max_booking_hours">
+      {% for h in [1, 2, 3, 4] %}
+        <option value="{{ h }}" {{ 'selected' if (room and room.max_booking_hours == h) or (not room and h == 2) }}>{{ h }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="fld"><label>Min booking hours for slot</label>
+    <select name="min_booking_hours">
+      {% for h in [3, 4] %}
+        <option value="{{ h }}" {{ 'selected' if (room and room.min_booking_hours == h) or (not room and h == 3) }}>{{ h }}</option>
+      {% endfor %}
+    </select>
+  </div>
   <div class="fld"><label>Photo (png/jpg/webp)</label><input name="image" type="file" accept=".png,.jpg,.jpeg,.webp"></div>
   <div class="fld"><label>Description</label><textarea name="description">{{ room.description if room else '' }}</textarea></div>
   <div class="fld check"><input type="checkbox" id="act-{{ room.id if room else 'new' }}" name="active" {{ 'checked' if (room and room.active) or not room }}><label for="act-{{ room.id if room else 'new' }}">Active (bookable)</label></div>
@@ -35,7 +49,7 @@
     <td class="mono">{{ r.advance_days }}d</td>
     <td class="mono">{{ '✔' if r.active else '—' }}</td>
     <td>
-      <form class="inline-form" method="post" action="{{ url_for('admin.room_delete', room_id=r.id) }}">
+      <form class="inline-form" method="post" action="{{ url_for('admin.room_delete', room_id=r.id) }}" onsubmit="return confirm('Are you sure you want to delete room {{ r.name }}?')">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="btn danger" type="submit">delete</button>
       </form>

@@ -13,7 +13,7 @@
   </a>
   {% endfor %}
 </div>
-<p class="board-hint">✎ <b>click anywhere on the timeline</b> to grab a slot — your note gets written on the spot.</p>
+<p class="board-hint" id="board-hint">✎ <b>click anywhere on the timeline</b> to grab a slot — your note gets written on the spot.</p>
 <div class="board-scroll" id="board-scroll">
   <div class="board-inner">
     <div class="ruler" id="ruler"></div>
@@ -73,7 +73,9 @@
 <script id="cfg" type="application/json">{{ {
   "room": {"id": room.id, "name": room.name, "capacity": room.capacity,
             "open_min": room.open_min, "close_min": room.close_min,
-            "slot_minutes": room.slot_minutes},
+            "slot_minutes": room.slot_minutes,
+            "max_booking_hours": room.max_booking_hours,
+            "min_booking_hours": room.min_booking_hours},
   "date": selected_date,
   "is_today": selected_date == dates[0].iso,
   "has_phone": current_user.phone != "",

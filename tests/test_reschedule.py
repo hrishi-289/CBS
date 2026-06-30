@@ -74,3 +74,102 @@ def test_qr_visibility(client, app):
     assert client.get(f"/api/qr/booking/{shown['id']}.png").status_code == 200
     assert client.get(f"/api/qr/booking/{shown['id']}.png").mimetype == "image/png"
     assert client.get(f"/api/qr/booking/{hidden['id']}.png").status_code == 404
+
+
+def test_reschedule_notification_flow(client, app):
+    login(client, "alice")
+    bid = book(client)["id"]
+    client.get("/logout")
+
+    login(client, "bob")
+    res = ask(client, bid)
+    rid = res.get_json()["request_id"]
+    
+    client.get("/logout")
+    login(client, "alice")
+    with app.test_request_context():
+        from app.main import inject_globals
+        globals_dict = inject_globals()
+        assert globals_dict["pending_count"] == 1
+    
+    res = jpost(client, f"/api/requests/{rid}/accept")
+    assert res.status_code == 200
+    
+    client.get("/logout")
+    login(client, "bob")
+    with app.test_request_context():
+        from app.main import inject_globals
+        globals_dict = inject_globals()
+        assert globals_dict["pending_count"] == 1
+        
+    res = client.get("/my-bookings")
+    assert res.status_code == 200
+    
+    with app.test_request_context():
+        from app.main import inject_globals
+        globals_dict = inject_globals()
+        assert globals_dict["pending_count"] == 0
+
+
+def test_cannot_reschedule_live_booking(client, app):
+    from datetime import datetime
+    now = datetime.now()
+    current_min = now.hour * 60 + now.minute
+    
+    login(client, "alice")
+    
+    with app.app_context():
+        b = Booking(
+            room_id=1,
+            user_id=2,
+            date=date.today(),
+            start_min=current_min - 15,
+            end_min=current_min + 15,
+            title="live sync",
+            color="#FFD60A"
+        )
+        db.session.add(b)
+        db.session.commit()
+        bid = b.id
+        
+    client.get("/logout")
+    login(client, "bob")
+    
+    res = jpost(
+        client,
+        f"/api/bookings/{bid}/reschedule-request",
+        {"proposed_date": D1(), "start_min": 720, "end_min": 780, "message": "any chance?"},
+    )
+    assert res.status_code == 400
+    assert "Cannot reschedule a live or completed meeting." in res.get_json()["error"]
+
+
+def test_cannot_reschedule_completed_booking(client, app):
+    from datetime import date
+    login(client, "alice")
+    
+    with app.app_context():
+        past_booking = Booking(
+            room_id=1,
+            user_id=2,
+            date=date(2020, 1, 1),
+            start_min=600,
+            end_min=660,
+            title="Completed Sync",
+            color="#FFD60A"
+        )
+        db.session.add(past_booking)
+        db.session.commit()
+        bid = past_booking.id
+        
+    client.get("/logout")
+    login(client, "bob")
+    
+    res = jpost(
+        client,
+        f"/api/bookings/{bid}/reschedule-request",
+        {"proposed_date": D1(), "start_min": 720, "end_min": 780, "message": "any chance?"},
+    )
+    assert res.status_code == 400
+    assert "Cannot reschedule a live or completed meeting." in res.get_json()["error"]
+

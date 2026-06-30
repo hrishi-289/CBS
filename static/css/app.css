@@ -137,6 +137,8 @@ h1.big{font-weight:900;letter-spacing:-.045em;line-height:.92;font-size:clamp(38
   transform:rotate(var(--tilt,0deg));
   transition:transform .25s cubic-bezier(.2,.9,.3,1.4), box-shadow .25s;
   display:flex;flex-direction:column;gap:4px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .note::before{
   content:"";position:absolute;top:-10px;left:50%;transform:translateX(-50%) rotate(var(--tapetilt,-2deg));
@@ -154,11 +156,12 @@ h1.big{font-weight:900;letter-spacing:-.045em;line-height:.92;font-size:clamp(38
 .note .co{font-family:var(--mono);font-size:9.5px;letter-spacing:.07em;text-transform:uppercase;color:rgba(32,36,43,.7);margin-top:2px}
 .note .who{font-family:var(--hand);font-size:12.5px;color:rgba(32,36,43,.72);margin-top:auto;display:flex;align-items:flex-end;justify-content:space-between;gap:6px}
 .note .who img.qr{width:44px;height:44px;border:2px solid rgba(32,36,43,.55);background:#fff;image-rendering:pixelated;flex:none}
-.note .rip,.note .ask{position:absolute;top:5px;width:21px;height:21px;border:none;background:rgba(32,36,43,.1);color:var(--ink);font-size:11px;font-weight:900;border-radius:50%;line-height:1;opacity:0;transition:opacity .2s;display:grid;place-items:center}
+.note .rip,.note .ask,.note .ask-slot{position:absolute;top:5px;width:21px;height:21px;border:none;background:rgba(32,36,43,.1);color:var(--ink);font-size:11px;font-weight:900;border-radius:50%;line-height:1;opacity:0;transition:opacity .2s;display:grid;place-items:center}
 .note .rip{right:5px}
 .note .ask{right:5px;font-size:12px}
-.note:hover .rip,.note:focus-within .rip,.note:hover .ask,.note:focus-within .ask{opacity:1}
-.note .rip:hover,.note .ask:hover{background:var(--ink);color:#fff}
+.note .ask-slot{right:30px;font-size:12px}
+.note:hover .rip,.note:focus-within .rip,.note:hover .ask,.note:focus-within .ask,.note:hover .ask-slot,.note:focus-within .ask-slot{opacity:1}
+.note .rip:hover,.note .ask:hover,.note .ask-slot:hover{background:var(--ink);color:#fff}
 .note.slap{animation:slap .5s cubic-bezier(.2,.9,.3,1.3) both}
 @keyframes slap{
   0%{transform:rotate(var(--tilt)) scale(1.45);box-shadow:0 60px 60px -20px rgba(32,36,43,.5);opacity:0}
@@ -207,7 +210,8 @@ h1.big{font-weight:900;letter-spacing:-.045em;line-height:.92;font-size:clamp(38
 .hand-field .pen{position:absolute;font-size:17px;transform:rotate(12deg);pointer-events:none;transition:left .12s ease, top .12s ease;left:0;top:2px}
 .f-title{font-size:23px}
 .composer .row2{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:18px;flex-wrap:wrap}
-.durs{display:flex;gap:7px}
+.durs{display:flex;flex-wrap:wrap;gap:7px;justify-content:center}
+.durs .break{flex-basis:100%;height:0}
 .durs button{border:2px solid var(--ink);background:rgba(255,255,255,.45);font-family:var(--mono);font-size:11px;padding:6px 9px;letter-spacing:.04em;font-weight:700}
 .durs button.sel{background:var(--ink);color:#fff}
 .durs button:disabled{opacity:.35;cursor:not-allowed}
@@ -343,7 +347,70 @@ body.kiosk{overflow:hidden;cursor:none}
 .knote-full.live{outline:3px solid var(--blue);outline-offset:2px}
 .kempty{font-family:var(--hand);font-size:18px;color:var(--ink-soft);padding:10px 4px}
 
-.foot{max-width:1240px;margin:0 auto;padding:0 28px 60px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-soft);display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.note.parent-note {
+  height: 110px !important;
+  min-height: 110px !important;
+  top: 14px !important;
+  padding-top: 24px !important;
+  z-index: 4;
+}
+.note.slot-note {
+  height: 110px !important;
+  min-height: 110px !important;
+  top: 138px !important;
+  padding-top: 24px !important;
+  z-index: 5;
+}
+.note.slot-note .title {
+  font-size: 14px !important;
+  line-height: 1.1 !important;
+}
+.note.slot-note .who {
+  font-size: 11px !important;
+  margin-top: auto !important;
+}
+.note.slot-note .who img.qr {
+  width: 32px !important;
+  height: 32px !important;
+  border-width: 1.5px !important;
+}
+.note.highlight-parent {
+  outline: 3.5px dashed var(--blue) !important;
+  outline-offset: 4px !important;
+  z-index: 10 !important;
+}
+.note.dragging {
+  opacity: 0.72 !important;
+  cursor: grabbing !important;
+  z-index: 100 !important;
+  box-shadow: var(--shadow-lift) !important;
+  transition: none !important;
+  transform: rotate(0deg) !important;
+}
+.note .resize-handle {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  cursor: col-resize;
+  z-index: 10;
+  border-top-right-radius: inherit;
+  border-bottom-right-radius: inherit;
+  transition: background-color 0.2s;
+}
+.note:hover .resize-handle {
+  background: rgba(0, 0, 0, 0.05);
+}
+.note .resize-handle:hover {
+  background: rgba(0, 0, 0, 0.15) !important;
+}
+.note.resizing {
+  opacity: 0.85 !important;
+  z-index: 100 !important;
+  transition: none !important;
+  transform: rotate(0deg) !important;
+}
 
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.001s !important;transition-duration:.001s !important}

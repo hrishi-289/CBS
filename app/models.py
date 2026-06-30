@@ -84,6 +84,8 @@ class Room(db.Model):
     close_min = db.Column(db.Integer, default=20 * 60)
     slot_minutes = db.Column(db.Integer, default=30)
     advance_days = db.Column(db.Integer, default=7)
+    max_booking_hours = db.Column(db.Integer, default=2)
+    min_booking_hours = db.Column(db.Float, default=3.0)
     active = db.Column(db.Boolean, default=True)
 
     bookings = db.relationship("Booking", backref="room", lazy="dynamic")
@@ -113,14 +115,33 @@ class Booking(db.Model):
     color = db.Column(db.String(9), default=NOTE_COLORS[0])
     show_name = db.Column(db.Boolean, default=False)
     show_contact = db.Column(db.Boolean, default=False)
+    parent_id = db.Column(db.Integer, db.ForeignKey("booking.id", ondelete="CASCADE"), nullable=True)
     created_at = db.Column(db.DateTime, default=_utcnow)
 
     requests = db.relationship(
         "RescheduleRequest", backref="booking", lazy="dynamic", cascade="all, delete-orphan"
     )
 
+    @property
+    def is_over(self):
+        now = datetime.now()
+        current_date = now.date()
+        current_min = now.hour * 60 + now.minute
+        if self.date < current_date:
+            return True
+        if self.date == current_date and self.end_min <= current_min:
+            return True
+        return False
+
+    @property
+    def is_live(self):
+        now = datetime.now()
+        current_date = now.date()
+        current_min = now.hour * 60 + now.minute
+        return self.date == current_date and (self.start_min <= current_min < self.end_min)
+
     @staticmethod
-    def overlaps(room_id, on_date, start_min, end_min, exclude_id=None):
+    def overlaps(room_id, on_date, start_min, end_min, exclude_id=None, parent_id=None):
         q = Booking.query.filter(
             Booking.room_id == room_id,
             Booking.date == on_date,
@@ -129,6 +150,11 @@ class Booking(db.Model):
         )
         if exclude_id is not None:
             q = q.filter(Booking.id != exclude_id)
+        if parent_id is not None:
+            q = q.filter(Booking.id != parent_id)
+        else:
+            if exclude_id is not None:
+                q = q.filter((Booking.parent_id != exclude_id) | (Booking.parent_id == None))
         return db.session.query(q.exists()).scalar()
 
 
@@ -141,9 +167,27 @@ class RescheduleRequest(db.Model):
     proposed_end_min = db.Column(db.Integer, nullable=False)
     message = db.Column(db.String(300), default="")
     status = db.Column(db.String(10), default="pending")  # pending | accepted | declined
+    acknowledged = db.Column(db.Boolean, default=False)
     created_at = db.Column(db.DateTime, default=_utcnow)
 
     requester = db.relationship("User", foreign_keys=[requester_id])
+
+
+class SlotRequest(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    booking_id = db.Column(db.Integer, db.ForeignKey("booking.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False)
+    start_min = db.Column(db.Integer, nullable=False)
+    end_min = db.Column(db.Integer, nullable=False)
+    title = db.Column(db.String(100), nullable=False)
+    status = db.Column(db.String(20), default="pending")  # pending | accepted | declined
+    show_name = db.Column(db.Boolean, default=False)
+    show_contact = db.Column(db.Boolean, default=False)
+    acknowledged = db.Column(db.Boolean, default=False)
+    created_at = db.Column(db.DateTime, default=_utcnow)
+
+    booking = db.relationship("Booking", backref=db.backref("slot_requests", lazy="dynamic", cascade="all, delete-orphan"))
+    user = db.relationship("User")
 
 
 def _new_token():

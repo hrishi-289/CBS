@@ -21,6 +21,7 @@
       </form>
     </td>
   </tr>
+
   {% endfor %}
 </table>
 <details class="editor" open>
@@ -29,6 +30,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="fld"><label>Name</label><input name="name" required placeholder="HQ — Floor 3"></div>
     <div class="fld"><label>Notes</label><input name="notes" placeholder="North wing wall"></div>
+    <div class="fld"><label>Number of rooms</label><input type="number" name="num_rooms" min="0"></div>
     <div class="form-actions"><button class="btn dark" type="submit">Add location</button></div>
   </form>
 </details>

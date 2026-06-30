@@ -15,7 +15,7 @@
       </span>
       <span class="spacer"></span>
       <a class="btn" href="{{ url_for('main.board', room_id=b.room_id, date=b.date.isoformat()) }}">open board</a>
-      <button class="btn danger" data-del="{{ b.id }}">peel off</button>
+      {% if not b.is_over %}<button class="btn danger" data-del="{{ b.id }}">peel off</button>{% endif %}
     </div>
     {% else %}
     <p class="empty">Nothing pinned yet — go grab a room.</p>
@@ -53,6 +53,37 @@
     <p class="empty">You haven't asked anyone to move.</p>
     {% endfor %}
   </div>
+  <h2><small>Someone's asking</small>Slot requests</h2>
+  <div class="card-list">
+    {% for r in incoming_slots %}
+    <div class="row-card">
+      <span class="what">“{{ r.title }}”</span>
+      <span class="meta2">on your note: {{ r.booking.title }} · {{ r.booking.room.name }}</span>
+      <span class="meta2">proposed slot: {{ r.booking.date.strftime('%a %d %b') }} · {{ fmt_min(r.start_min) }} — {{ fmt_min(r.end_min) }}</span>
+      <span class="spacer"></span>
+      <button class="btn dark" data-accept-slot="{{ r.id }}">accept &amp; book</button>
+      <button class="btn" data-decline-slot="{{ r.id }}">decline</button>
+    </div>
+    {% else %}
+    <p class="empty">No one's asking to book slots in your notes.</p>
+    {% endfor %}
+  </div>
+
+  <h2><small>You asked them</small>Sent slot requests</h2>
+  <div class="card-list">
+    {% for r in outgoing_slots %}
+    <div class="row-card">
+      <span class="what">{{ r.title }}</span>
+      <span class="meta2">in: {{ r.booking.title }} · {{ r.booking.room.name }} · slot {{ r.booking.date.strftime('%a %d %b') }} {{ fmt_min(r.start_min) }}</span>
+      <span class="spacer"></span>
+      {% if r.status == 'pending' %}<span class="tag wait">waiting</span>
+      {% elif r.status == 'accepted' %}<span class="tag ok">accepted</span>
+      {% else %}<span class="tag bad">declined</span>{% endif %}
+    </div>
+    {% else %}
+    <p class="empty">You haven't asked to book any slots.</p>
+    {% endfor %}
+  </div>
 </div>
 <script>
 const CSRF = document.querySelector('meta[name=csrf]').content;
@@ -64,6 +95,8 @@ async function hit(url){
 }
 document.querySelectorAll('[data-accept]').forEach(b=>b.addEventListener('click',()=>hit('/api/requests/'+b.dataset.accept+'/accept')));
 document.querySelectorAll('[data-decline]').forEach(b=>b.addEventListener('click',()=>hit('/api/requests/'+b.dataset.decline+'/decline')));
+document.querySelectorAll('[data-accept-slot]').forEach(b=>b.addEventListener('click',()=>hit('/api/slot-requests/'+b.dataset.acceptSlot+'/accept')));
+document.querySelectorAll('[data-decline-slot]').forEach(b=>b.addEventListener('click',()=>hit('/api/slot-requests/'+b.dataset.declineSlot+'/decline')));
 document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async ()=>{
   if(!confirm('Peel this note off the board?')) return;
   const res = await fetch('/api/bookings/'+b.dataset.del, {method:'DELETE', headers:{'X-CSRF': CSRF}});

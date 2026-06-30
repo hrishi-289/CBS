@@ -61,3 +61,17 @@ def test_azure_callback_provisions_user(client, app, monkeypatch):
     assert user is not None
     assert user.auth_source == "azure"
     assert user.name == "Carol C"
+
+
+def test_logout(client):
+    login(client, "alice")
+    res = client.get("/profile")
+    assert res.status_code == 200
+    
+    res = client.get("/logout", follow_redirects=True)
+    assert res.status_code == 200
+    assert "login" in res.request.path
+    
+    res = client.get("/profile")
+    assert res.status_code == 302
+

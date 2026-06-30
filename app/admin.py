@@ -55,8 +55,17 @@ def location_create():
     if not name:
         flash("Location needs a name.", "error")
     else:
-        db.session.add(Location(name=name, notes=(request.form.get("notes") or "").strip()))
+        loc = Location(name=name, notes=(request.form.get("notes") or "").strip())
+        db.session.add(loc)
         db.session.commit()
+        try:
+            num_rooms = int(request.form.get("num_rooms") or 0)
+        except ValueError:
+            num_rooms = 0
+        for i in range(1, num_rooms + 1):
+            db.session.add(Room(name=f"Room {i}", location_id=loc.id, capacity=4, advance_days=7))
+        if num_rooms > 0:
+            db.session.commit()
         flash("Location added.", "ok")
     return redirect(url_for("admin.locations"))
 
@@ -110,6 +119,8 @@ def _apply_room_form(room):
     room.close_min = int(request.form.get("close_hour") or 20) * 60
     room.slot_minutes = int(request.form.get("slot_minutes") or 30)
     room.advance_days = max(0, min(90, int(request.form.get("advance_days") or 7)))
+    room.max_booking_hours = max(1, min(4, int(request.form.get("max_booking_hours") or 2)))
+    room.min_booking_hours = max(3.0, min(4.0, float(request.form.get("min_booking_hours") or 3.0)))
     room.active = request.form.get("active") == "on"
     image = _save_room_image(request.files.get("image"))
     if image:
@@ -147,7 +158,7 @@ def room_edit(room_id):
     _apply_room_form(room)
     db.session.commit()
     flash("Room saved.", "ok")
-    return redirect(url_for("admin.rooms"))
+    return redirect(request.referrer or url_for("admin.rooms"))
 
 
 @bp.route("/rooms/<int:room_id>/delete", methods=["POST"])
@@ -182,14 +193,25 @@ def user_create():
     if User.query.filter(db.func.lower(User.username) == username).first():
         flash("That username is taken.", "error")
         return redirect(url_for("admin.users"))
+    phone = (request.form.get("phone") or "").strip()
+    if phone and (not phone.isdigit() or len(phone) != 10):
+        flash("Phone number must be exactly 10 digits.", "error")
+        return redirect(url_for("admin.users"))
+    email = (request.form.get("email") or "").strip()
+    if email:
+        from app.email_utils import verify_email_existence
+        valid, err_msg = verify_email_existence(email)
+        if not valid:
+            flash(err_msg, "error")
+            return redirect(url_for("admin.users"))
     user = User(
         username=username,
-        email=(request.form.get("email") or "").strip(),
+        email=email,
         role="admin" if request.form.get("role") == "admin" else "user",
         name=(request.form.get("name") or "").strip(),
         company=(request.form.get("company") or "").strip(),
         department=(request.form.get("department") or "").strip(),
-        phone=(request.form.get("phone") or "").strip(),
+        phone=phone,
     )
     user.set_password(password)
     db.session.add(user)
@@ -209,17 +231,52 @@ def user_edit(user_id):
         return redirect(url_for("admin.users"))
     user.role = role
     user.active = active
+    phone = (request.form.get("phone") or "").strip()
+    if phone and (not phone.isdigit() or len(phone) != 10):
+        flash("Phone number must be exactly 10 digits.", "error")
+        return redirect(url_for("admin.users"))
+    email = (request.form.get("email") or "").strip()
+    if email:
+        from app.email_utils import verify_email_existence
+        valid, err_msg = verify_email_existence(email)
+        if not valid:
+            flash(err_msg, "error")
+            return redirect(url_for("admin.users"))
     user.name = (request.form.get("name") or "").strip()
-    user.email = (request.form.get("email") or "").strip()
+    user.email = email
     user.company = (request.form.get("company") or "").strip()
     user.department = (request.form.get("department") or "").strip()
-    user.phone = (request.form.get("phone") or "").strip()
+    user.phone = phone
     password = request.form.get("password") or ""
     if password and user.auth_source == "local":
         user.set_password(password)
     db.session.commit()
     flash("User saved.", "ok")
     return redirect(url_for("admin.users"))
+
+
+@bp.route("/users/<int:user_id>/delete", methods=["POST"])
+@admin_required
+def user_delete(user_id):
+    from app.models import RescheduleRequest
+    user = db.session.get(User, user_id) or abort(404)
+    if user.id == current_user.id:
+        flash("You cannot delete yourself.", "error")
+        return redirect(url_for("admin.users"))
+    
+    # 1. Delete all RescheduleRequests sent by this user
+    RescheduleRequest.query.filter_by(requester_id=user.id).delete()
+    
+    # 2. Delete all RescheduleRequests for this user's bookings and delete bookings
+    for b in user.bookings:
+        RescheduleRequest.query.filter_by(booking_id=b.id).delete()
+        db.session.delete(b)
+        
+    db.session.delete(user)
+    db.session.commit()
+    flash("User deleted.", "ok")
+    return redirect(url_for("admin.users"))
+
 
 
 # ---------------- settings (Azure AD) ----------------
@@ -336,7 +393,10 @@ def bookings():
 @admin_required
 def booking_delete(booking_id):
     booking = db.session.get(Booking, booking_id) or abort(404)
-    db.session.delete(booking)
-    db.session.commit()
-    flash("Note peeled off.", "ok")
+    if booking.is_over:
+        flash("Cannot peel a past meeting.", "error")
+    else:
+        db.session.delete(booking)
+        db.session.commit()
+        flash("Note peeled off.", "ok")
     return redirect(request.referrer or url_for("admin.bookings"))

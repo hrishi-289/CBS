@@ -4,7 +4,7 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 from flask_login import current_user, login_required
 
 from app import db
-from app.models import Booking, Location, RescheduleRequest, Room, today
+from app.models import Booking, Location, RescheduleRequest, SlotRequest, Room, today
 
 bp = Blueprint("main", __name__)
 
@@ -13,11 +13,34 @@ bp = Blueprint("main", __name__)
 def inject_globals():
     pending = 0
     if current_user.is_authenticated:
-        pending = (
+        from app.models import RescheduleRequest, SlotRequest, Booking
+        # Incoming pending requests (need current user's approval)
+        incoming_pending = (
             RescheduleRequest.query.join(Booking)
             .filter(Booking.user_id == current_user.id, RescheduleRequest.status == "pending")
             .count()
         )
+        incoming_pending_slots = (
+            SlotRequest.query.join(Booking)
+            .filter(Booking.user_id == current_user.id, SlotRequest.status == "pending")
+            .count()
+        )
+        # Outgoing resolved requests (notified back to current user, but not yet acknowledged)
+        outgoing_resolved = (
+            RescheduleRequest.query.join(Booking).filter(
+                RescheduleRequest.requester_id == current_user.id,
+                RescheduleRequest.status.in_(["accepted", "declined"]),
+                RescheduleRequest.acknowledged == False,
+            ).count()
+        )
+        outgoing_resolved_slots = (
+            SlotRequest.query.join(Booking).filter(
+                SlotRequest.user_id == current_user.id,
+                SlotRequest.status.in_(["accepted", "declined"]),
+                SlotRequest.acknowledged == False,
+            ).count()
+        )
+        pending = incoming_pending + incoming_pending_slots + outgoing_resolved + outgoing_resolved_slots
     return {
         "pending_count": pending,
         "now_label": datetime.now().strftime("%a %d %b %Y").upper(),
@@ -31,10 +54,10 @@ def room_status(room):
     todays = room.bookings.filter(Booking.date == today()).order_by(Booking.start_min).all()
     current = next((b for b in todays if b.start_min <= now_min < b.end_min), None)
     if current:
-        return {"busy": True, "label": "BUSY · til " + fmt_min(current.end_min)}
+        return {"busy": True, "label": "BUSY · till " + fmt_min(current.end_min)}
     upcoming = next((b for b in todays if b.start_min > now_min), None)
     if upcoming:
-        return {"busy": False, "label": "FREE · til " + fmt_min(upcoming.start_min)}
+        return {"busy": False, "label": "FREE · till " + fmt_min(upcoming.start_min)}
     return {"busy": False, "label": "FREE ALL DAY"}
 
 
@@ -84,6 +107,30 @@ def board(room_id):
 @bp.route("/my-bookings")
 @login_required
 def my_bookings():
+    unack_resolved = (
+        RescheduleRequest.query.filter(
+            RescheduleRequest.requester_id == current_user.id,
+            RescheduleRequest.status.in_(["accepted", "declined"]),
+            RescheduleRequest.acknowledged == False,
+        ).all()
+    )
+    if unack_resolved:
+        for r in unack_resolved:
+            r.acknowledged = True
+        db.session.commit()
+
+    unack_resolved_slots = (
+        SlotRequest.query.filter(
+            SlotRequest.user_id == current_user.id,
+            SlotRequest.status.in_(["accepted", "declined"]),
+            SlotRequest.acknowledged == False,
+        ).all()
+    )
+    if unack_resolved_slots:
+        for r in unack_resolved_slots:
+            r.acknowledged = True
+        db.session.commit()
+
     mine = (
         Booking.query.filter(Booking.user_id == current_user.id, Booking.date >= today())
         .order_by(Booking.date, Booking.start_min)
@@ -101,7 +148,32 @@ def my_bookings():
         .limit(20)
         .all()
     )
-    return render_template("my_bookings.html", mine=mine, incoming=incoming, outgoing=outgoing, fmt_min=fmt_min)
+    incoming_slots = (
+        SlotRequest.query.join(Booking)
+        .filter(Booking.user_id == current_user.id, SlotRequest.status == "pending")
+        .order_by(SlotRequest.created_at.desc())
+        .all()
+    )
+    outgoing_slots = (
+        SlotRequest.query.filter(SlotRequest.user_id == current_user.id)
+        .order_by(SlotRequest.created_at.desc())
+        .limit(20)
+        .all()
+    )
+    incoming = [r for r in incoming if r.booking is not None]
+    outgoing = [r for r in outgoing if r.booking is not None]
+    incoming_slots = [r for r in incoming_slots if r.booking is not None]
+    outgoing_slots = [r for r in outgoing_slots if r.booking is not None]
+
+    return render_template(
+        "my_bookings.html",
+        mine=mine,
+        incoming=incoming,
+        outgoing=outgoing,
+        incoming_slots=incoming_slots,
+        outgoing_slots=outgoing_slots,
+        fmt_min=fmt_min
+    )
 
 
 @bp.route("/profile", methods=["GET", "POST"])
@@ -111,7 +183,11 @@ def profile():
         current_user.name = (request.form.get("name") or "").strip()
         current_user.company = (request.form.get("company") or "").strip()
         current_user.department = (request.form.get("department") or "").strip()
-        current_user.phone = (request.form.get("phone") or "").strip()
+        phone = (request.form.get("phone") or "").strip()
+        if phone and (not phone.isdigit() or len(phone) != 10):
+            flash("Phone number must be exactly 10 digits.", "error")
+            return redirect(url_for("main.profile"))
+        current_user.phone = phone
         db.session.commit()
         flash("Profile saved.", "ok")
         return redirect(url_for("main.profile"))

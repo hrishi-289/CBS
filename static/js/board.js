@@ -19,6 +19,7 @@ const hash = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCo
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 
 let bookings = [];
+let draggingOrResizing = false;
 
 async function api(method, url, body) {
   const res = await fetch(url, {
@@ -61,7 +62,8 @@ function renderTrack(animateWrite) {
     const el = makeNote(b);
     t.appendChild(el);
     const titleEl = el.querySelector('.title'), whoEl = el.querySelector('.who .sig');
-    const sig = b.name ? '— ' + b.name : '';
+    const sigPrefix = b.parent_id ? '- ' : '— ';
+    const sig = b.name ? sigPrefix + b.name : '';
     if (animateWrite && !reduced) {
       const delay = 300 * count++;
       setTimeout(() => {
@@ -87,23 +89,77 @@ function makeNote(b) {
   el.style.setProperty('--nc', b.color);
   el.style.setProperty('--tilt', ((h % 50) / 10 - 2.5).toFixed(1) + 'deg');
   el.style.setProperty('--tapetilt', ((h % 70) / 10 - 3.5).toFixed(1) + 'deg');
+
+  if (b.parent_id) {
+    el.classList.add('slot-note');
+  } else if (bookings.some(other => other.parent_id === b.id)) {
+    el.classList.add('parent-note');
+  }
+
   const qr = b.qr_url ? `<img class="qr" src="${b.qr_url}" alt="contact QR" title="scan to call">` : '';
+  const coVal = (b.company || b.department) ? `${esc(b.company || '')}${b.department ? ' · ' + esc(b.department) : ''}` : '';
+  const coHtml = coVal ? `<div class="co">${coVal}</div>` : (b.parent_id ? '' : '<div class="co">—</div>');
   el.innerHTML = `
     <span class="when">${fmt(b.start_min)} — ${fmt(b.end_min)}</span>
     <div class="title"></div>
-    <div class="co">${esc(b.company || '—')}${b.department ? ' · ' + esc(b.department) : ''}</div>
+    ${coHtml}
     <div class="who"><span class="sig"></span>${qr}</div>`;
   el.addEventListener('click', e => e.stopPropagation());
   if (b.can_remove) {
     el.insertAdjacentHTML('beforeend', `<button class="rip" aria-label="Peel this note off" title="peel it off">✕</button>`);
     el.querySelector('.rip').addEventListener('click', async () => {
+      if (!confirm('Peel this note off the board?')) return;
       el.classList.add('peel');
       try { await api('DELETE', `/api/bookings/${b.id}`); } catch (e) { el.classList.remove('peel'); return alert(e.message); }
       setTimeout(() => refresh(false), reduced ? 0 : 520);
     });
-  } else if (!b.mine) {
-    el.insertAdjacentHTML('beforeend', `<button class="ask" aria-label="Ask to reschedule" title="ask to reschedule">↺</button>`);
-    el.querySelector('.ask').addEventListener('click', () => openResched(b));
+    const hasSlots = bookings.some(other => other.parent_id === b.id);
+    const isMajor = (b.end_min - b.start_min) >= 180;
+    const isLockedMajor = isMajor && hasSlots;
+
+    if (!b.parent_id && !isLockedMajor) {
+      el.insertAdjacentHTML('beforeend', `<div class="resize-handle" title="Drag to resize"></div>`);
+      el.querySelector('.resize-handle').addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return; // Only left click
+        e.preventDefault();
+        e.stopPropagation();
+        startResizing(e, el, b);
+      });
+    }
+    let lastMouseDown = 0;
+    el.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || isLockedMajor) return; // Only left click and not locked major
+      const now = Date.now();
+      if (now - lastMouseDown < 500) {
+        e.preventDefault();
+        e.stopPropagation();
+        startDragging(e, el, b);
+      }
+      lastMouseDown = now;
+    });
+  } else if (!b.mine && !b.parent_id) {
+    if (!b.is_live && !b.is_over) {
+      el.insertAdjacentHTML('beforeend', `<button class="ask" aria-label="Ask to reschedule" title="ask to reschedule">↺</button>`);
+      el.querySelector('.ask').addEventListener('click', () => openResched(b));
+    }
+    if (!b.is_over) {
+      const b_dur = b.end_min - b.start_min;
+      const min_dur_hours = ROOM.min_booking_hours || 3.0;
+      if (b_dur >= min_dur_hours * 60) {
+        const slots = bookings.filter(other => other.parent_id === b.id);
+        const booked_dur = slots.reduce((sum, s) => sum + (s.end_min - s.start_min), 0);
+        let max_limit = 60;
+        if (b_dur >= 240) max_limit = 90;
+
+        if (booked_dur < max_limit) {
+          el.insertAdjacentHTML('beforeend', `<button class="ask-slot" aria-label="Request slot" title="request slot">⧉</button>`);
+          el.querySelector('.ask-slot').addEventListener('click', (e) => {
+            e.stopPropagation();
+            startSelectingSlot(b);
+          });
+        }
+      }
+    }
   }
   return el;
 }
@@ -121,16 +177,82 @@ function writeInto(el, text, speed = 40, baseDelay = 0) {
   });
 }
 
-/* ---------------- composer ---------------- */
-let sel = null;
-const DURS = [SLOT, 60, 90, 120].filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b);
+const DURS = (() => {
+  const arr = [SLOT];
+  const maxMin = (ROOM.max_booking_hours || 4) * 60;
+  const step = Math.max(30, SLOT);
+  for (let m = step; m <= maxMin; m += step) {
+    if (m % SLOT === 0) {
+      arr.push(m);
+    }
+  }
+  return arr.filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b);
+})();
+
+/* ---------------- slot request selection ---------------- */
+let slotParentBooking = null;
+let isSlotRequestMode = false;
+
+function startSelectingSlot(b) {
+  slotParentBooking = b;
+  $('#board-hint').innerHTML = `⧉ <b>Select start time</b> for your slot within <b>"${esc(b.title)}"</b> on the timeline. <button class="btn small" style="margin-left: 10px; padding: 2px 8px;" onclick="cancelSelectingSlot()">Cancel</button>`;
+  document.querySelectorAll('.note').forEach(n => n.classList.remove('highlight-parent'));
+  const noteStickers = document.querySelectorAll('.note');
+  noteStickers.forEach(n => {
+    const whenText = n.querySelector('.when').textContent;
+    if (whenText.startsWith(fmt(b.start_min)) && whenText.endsWith(fmt(b.end_min))) {
+      n.classList.add('highlight-parent');
+    }
+  });
+}
+
+function cancelSelectingSlot() {
+  slotParentBooking = null;
+  document.querySelectorAll('.note').forEach(n => n.classList.remove('highlight-parent'));
+  $('#board-hint').innerHTML = `✎ <b>click anywhere on the timeline</b> to grab a slot — your note gets written on the spot.`;
+}
+
+window.cancelSelectingSlot = cancelSelectingSlot;
 
 $('#track').addEventListener('click', e => {
+  if (draggingOrResizing) return;
   const rect = $('#track').getBoundingClientRect();
   let m = DAY_START + (e.clientX - rect.left) / PXMIN;
   m = Math.round(m / SLOT) * SLOT;
   m = Math.min(Math.max(m, DAY_START), DAY_END - SLOT);
-  sel = { start: m, dur: Math.min(60, DAY_END - m), color: NOTE_COLORS[hash('c' + m) % 4] };
+
+  if (slotParentBooking) {
+    const parent_dur = slotParentBooking.end_min - slotParentBooking.start_min;
+    let max_dur = 60;
+    if (parent_dur >= 240) max_dur = 90;
+
+    const slots = bookings.filter(other => other.parent_id === slotParentBooking.id);
+    const booked_dur = slots.reduce((sum, s) => sum + (s.end_min - s.start_min), 0);
+    const remaining_limit = max_dur - booked_dur;
+
+    const remaining_dur = slotParentBooking.end_min - m;
+    const initial_dur = Math.min(remaining_limit, remaining_dur);
+
+    if (m < slotParentBooking.start_min || m + SLOT > slotParentBooking.end_min) {
+      alert(`The slot must start at or after ${fmt(slotParentBooking.start_min)} and end before ${fmt(slotParentBooking.end_min)}.`);
+      return;
+    }
+
+    if (initial_dur < SLOT) {
+      alert("No remaining slot duration space available in this meeting.");
+      return;
+    }
+
+    isSlotRequestMode = true;
+    sel = { start: m, dur: initial_dur, color: NOTE_COLORS[hash('c' + m) % 4] };
+  } else {
+    isSlotRequestMode = false;
+    const minMin = (ROOM.min_booking_hours || 0.5) * 60;
+    const maxMin = (ROOM.max_booking_hours || 2) * 60;
+    const defaultDur = Math.max(minMin, Math.min(60, maxMin));
+    sel = { start: m, dur: Math.min(defaultDur, DAY_END - m), color: NOTE_COLORS[hash('c' + m) % 4] };
+  }
+
   drawGhost(); openComposer();
 });
 
@@ -145,12 +267,43 @@ function drawGhost() {
 function openComposer() {
   const c = $('#composer');
   c.style.setProperty('--cc', sel.color);
-  $('#durs').innerHTML = DURS.map(d =>
-    `<button data-d="${d}" class="${d === sel.dur ? 'sel' : ''}" ${sel.start + d > DAY_END ? 'disabled' : ''}>${d < 60 ? d + 'm' : (d / 60) + (d % 60 ? '.5' : '') + 'h'}</button>`).join('');
-  $('#durs').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
-    sel.dur = +b.dataset.d; drawGhost();
-    $('#durs').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
-  }));
+  if (isSlotRequestMode) {
+    const parent_dur = slotParentBooking.end_min - slotParentBooking.start_min;
+    let max_dur = 60;
+    if (parent_dur >= 240) max_dur = 90;
+
+    const remaining_dur = slotParentBooking.end_min - sel.start;
+    const limit_dur = Math.min(max_dur, remaining_dur);
+
+    const allowedDurs = DURS.filter(d => d <= limit_dur);
+    $('#durs').innerHTML = allowedDurs.map(d => {
+      const label = d < 60 ? d + 'm' : (d / 60) + 'h';
+      const btn = `<button data-d="${d}" class="${d === sel.dur ? 'sel' : ''}">${label}</button>`;
+      if (d === 120) {
+        return btn + '<div class="break"></div>';
+      }
+      return btn;
+    }).join('');
+    $('#durs').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      sel.dur = +b.dataset.d; drawGhost();
+      $('#durs').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
+    }));
+    $('#pin-btn').textContent = '⧉ Request slot booking';
+  } else {
+    $('#durs').innerHTML = DURS.map(d => {
+      const btn = `<button data-d="${d}" class="${d === sel.dur ? 'sel' : ''}" ${sel.start + d > DAY_END ? 'disabled' : ''}>${d < 60 ? d + 'm' : (d / 60) + 'h'}</button>`;
+      if (d === 120) {
+        return btn + '<div class="break"></div>';
+      }
+      return btn;
+    }).join('');
+    $('#durs').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      sel.dur = +b.dataset.d; drawGhost();
+      $('#durs').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
+    }));
+    $('#pin-btn').textContent = '📌 Pin it to the board';
+  }
+
   $('#swatches').innerHTML = NOTE_COLORS.map(cl =>
     `<button data-c="${cl}" class="${cl === sel.color ? 'sel' : ''}" style="background:${cl}" aria-label="note color"></button>`).join('');
   $('#swatches').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
@@ -164,10 +317,15 @@ function openComposer() {
     setTimeout(() => $('#in-title').focus(), 420);
   }
 }
+
 function closeComposer() {
   $('#composer').classList.remove('on'); $('#resched').classList.remove('on'); $('#backdrop').classList.remove('on');
   document.querySelectorAll('.ghost').forEach(g => g.remove());
   sel = null;
+  if (isSlotRequestMode) {
+    isSlotRequestMode = false;
+    cancelSelectingSlot();
+  }
 }
 $('#c-close').addEventListener('click', closeComposer);
 $('#backdrop').addEventListener('click', closeComposer);
@@ -225,22 +383,41 @@ $('#pin-btn').addEventListener('click', async () => {
   const title = $('#in-title').value.trim();
   if (!title) { flunk('write something on the note first ✎'); $('#in-title').focus(); return; }
   try {
-    await api('POST', `/api/room/${ROOM.id}/bookings`, {
-      date: CFG.date, start_min: sel.start, end_min: sel.start + sel.dur,
-      title, color: sel.color,
-      show_name: $('#p-name').checked,
-      show_contact: !!($('#p-contact') && $('#p-contact').checked),
-    });
+    if (isSlotRequestMode) {
+      await api('POST', `/api/bookings/${slotParentBooking.id}/slot-request`, {
+        start_min: sel.start, end_min: sel.start + sel.dur,
+        title,
+        show_name: $('#p-name').checked,
+        show_contact: !!($('#p-contact') && $('#p-contact').checked),
+      });
+      cancelSelectingSlot();
+      closeComposer();
+      const f = document.createElement('div');
+      f.className = 'flashes'; f.innerHTML = '<div class="flash">request sent — they’ll see it on their notes page ✎</div>';
+      document.querySelector('header.bar').after(f);
+      setTimeout(() => f.remove(), 5000);
+      await refresh(false);
+      return;
+    } else {
+      await api('POST', `/api/room/${ROOM.id}/bookings`, {
+        date: CFG.date, start_min: sel.start, end_min: sel.start + sel.dur,
+        title, color: sel.color,
+        show_name: $('#p-name').checked,
+        show_contact: !!($('#p-contact') && $('#p-contact').checked),
+      });
+    }
   } catch (e) { return flunk(e.message); }
   const pinned = { start: sel.start, end: sel.start + sel.dur, title };
   closeComposer();
   await refresh(false);
-  const note = [...$('#track').querySelectorAll('.note')].find(n =>
-    n.querySelector('.when').textContent === `${fmt(pinned.start)} — ${fmt(pinned.end)}`);
-  if (note && !reduced) {
-    note.classList.add('slap');
-    const t = note.querySelector('.title'); t.textContent = '';
-    writeInto(t, pinned.title, 36, 320);
+  if (!reduced) {
+    const note = [...$('#track').querySelectorAll('.note')].find(n =>
+      n.querySelector('.when').textContent === `${fmt(pinned.start)} — ${fmt(pinned.end)}`);
+    if (note) {
+      note.classList.add('slap');
+      const t = note.querySelector('.title'); t.textContent = '';
+      writeInto(t, pinned.title, 36, 320);
+    }
   }
 });
 $('#in-title').addEventListener('keydown', e => { if (e.key === 'Enter') $('#pin-btn').click(); });
@@ -284,6 +461,126 @@ $('#r-send').addEventListener('click', async () => {
   document.querySelector('header.bar').after(f);
   setTimeout(() => f.remove(), 5000);
 });
+
+/* ---------------- drag and drop timeline bookings ---------------- */
+let dragNote = null;
+function startDragging(e, el, b) {
+  e.preventDefault();
+  window.getSelection().removeAllRanges();
+  draggingOrResizing = true;
+  dragNote = { el, b };
+  el.classList.add('dragging');
+  const rect = el.getBoundingClientRect();
+  const trackRect = $('#track').getBoundingClientRect();
+  const clickOffset = e.clientX - rect.left;
+  const dur = b.end_min - b.start_min;
+  let currentMin = b.start_min;
+
+  function onMouseMove(me) {
+    me.preventDefault();
+    window.getSelection().removeAllRanges();
+    const newLeft = me.clientX - trackRect.left - clickOffset;
+    let m = DAY_START + newLeft / PXMIN;
+    m = Math.round(m / SLOT) * SLOT;
+
+    if (b.parent_id) {
+      m = Math.max(b.parent_start, Math.min(b.parent_end - dur, m));
+    } else {
+      m = Math.max(DAY_START, Math.min(DAY_END - dur, m));
+    }
+
+    currentMin = m;
+    el.style.left = (m - DAY_START) * PXMIN + 7 + 'px';
+    const whenEl = el.querySelector('.when');
+    if (whenEl) {
+      whenEl.textContent = `${fmt(m)} — ${fmt(m + dur)}`;
+    }
+  }
+
+  async function onMouseUp() {
+    window.removeEventListener('mousemove', onMouseMove);
+    window.removeEventListener('mouseup', onMouseUp);
+    dragNote = null;
+
+    if (currentMin === b.start_min) {
+      el.classList.remove('dragging');
+      setTimeout(() => { draggingOrResizing = false; }, 50);
+      refresh(false);
+      return;
+    }
+
+    try {
+      await api('PUT', `/api/bookings/${b.id}`, {
+        start_min: currentMin,
+        end_min: currentMin + dur
+      });
+    } catch (err) {
+      alert(err.message);
+    }
+    el.classList.remove('dragging');
+    setTimeout(() => { draggingOrResizing = false; }, 50);
+    refresh(false);
+  }
+
+  window.addEventListener('mousemove', onMouseMove);
+  window.addEventListener('mouseup', onMouseUp);
+}
+
+function startResizing(e, el, b) {
+  draggingOrResizing = true;
+  el.classList.add('resizing');
+  const trackRect = $('#track').getBoundingClientRect();
+  const startMin = b.start_min;
+  const originalEndMin = b.end_min;
+  let currentEndMin = b.end_min;
+
+  const maxDur = (ROOM.max_booking_hours || 4) * 60;
+
+  function onMouseMove(me) {
+    me.preventDefault();
+    window.getSelection().removeAllRanges();
+    const relativeX = me.clientX - trackRect.left;
+    let m = DAY_START + relativeX / PXMIN;
+    m = Math.round(m / SLOT) * SLOT;
+    m = Math.max(startMin + SLOT, Math.min(DAY_END, startMin + maxDur, m));
+
+    currentEndMin = m;
+    const w = Math.max((m - startMin) * PXMIN - 14, 86);
+    el.style.width = w + 'px';
+
+    const whenEl = el.querySelector('.when');
+    if (whenEl) {
+      whenEl.textContent = `${fmt(startMin)} — ${fmt(m)}`;
+    }
+  }
+
+  async function onMouseUp() {
+    window.removeEventListener('mousemove', onMouseMove);
+    window.removeEventListener('mouseup', onMouseUp);
+
+    if (currentEndMin === originalEndMin) {
+      el.classList.remove('resizing');
+      setTimeout(() => { draggingOrResizing = false; }, 50);
+      refresh(false);
+      return;
+    }
+
+    try {
+      await api('PUT', `/api/bookings/${b.id}`, {
+        start_min: startMin,
+        end_min: currentEndMin
+      });
+    } catch (err) {
+      alert(err.message);
+    }
+    el.classList.remove('resizing');
+    setTimeout(() => { draggingOrResizing = false; }, 50);
+    refresh(false);
+  }
+
+  window.addEventListener('mousemove', onMouseMove);
+  window.addEventListener('mouseup', onMouseUp);
+}
 
 /* ---------------- go ---------------- */
 renderRuler();

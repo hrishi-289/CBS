@@ -5,3 +5,4 @@ static/uploads/*
 !static/uploads/.gitkeep
 .venv/
 .pytest_cache/
+MinGit/

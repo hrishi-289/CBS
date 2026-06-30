@@ -1,11 +1,11 @@
 {% extends "admin/layout.html" %}
 {% block admin %}
 <form method="get" style="display:flex;gap:10px;align-items:center">
-  <select name="room_id" class="fld" style="border:2px solid var(--ink);padding:8px;font-family:var(--mono);font-size:12px;background:#fff">
+  <select name="room_id" class="fld" style="border:2px solid var(--ink);padding:8px;font-family:var(--mono);font-size:12px;background:#fff;cursor:pointer">
     <option value="">All rooms</option>
     {% for r in rooms %}<option value="{{ r.id }}" {{ 'selected' if room_id == r.id }}>{{ r.name }}</option>{% endfor %}
   </select>
-  <button class="btn" type="submit">filter</button>
+  <button class="btn" type="submit" style="pointer-events:none">filter</button>
 </form>
 <table class="grid">
   <tr><th></th><th>Date</th><th>Time</th><th>Room</th><th>Reason</th><th>Booked by</th><th>Company / Dept</th><th>Privacy</th><th></th></tr>
@@ -20,10 +20,12 @@
     <td class="mono">{{ b.company }}{% if b.department %} · {{ b.department }}{% endif %}</td>
     <td class="mono">{{ 'name' if b.show_name }} {{ 'QR' if b.show_contact }}</td>
     <td>
+      {% if not b.is_over %}
       <form class="inline-form" method="post" action="{{ url_for('admin.booking_delete', booking_id=b.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="btn danger" type="submit">peel</button>
       </form>
+      {% endif %}
     </td>
   </tr>
   {% else %}

@@ -66,6 +66,125 @@ def create_app(test_config=None):
     def inject_csrf():
         return {"csrf_token": _csrf_token}
 
+    @app.after_request
+    def add_header(response):
+        if "text/html" in response.headers.get("Content-Type", ""):
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
+        return response
+
+    # Database migration: add acknowledged column to reschedule_request table if missing
+    with app.app_context():
+        try:
+            db.session.execute(db.text("SELECT acknowledged FROM reschedule_request LIMIT 1"))
+        except Exception:
+            db.session.rollback()
+            try:
+                db.session.execute(db.text("ALTER TABLE reschedule_request ADD COLUMN acknowledged BOOLEAN DEFAULT 0"))
+                db.session.commit()
+            except Exception as e:
+                db.session.rollback()
+                app.logger.error(f"Migration failed: {e}")
+
+    # Database migration: add max_booking_hours column to room table if missing
+    with app.app_context():
+        try:
+            db.session.execute(db.text("SELECT max_booking_hours FROM room LIMIT 1"))
+        except Exception:
+            db.session.rollback()
+            try:
+                db.session.execute(db.text("ALTER TABLE room ADD COLUMN max_booking_hours INTEGER DEFAULT 2"))
+                db.session.commit()
+            except Exception as e:
+                db.session.rollback()
+                app.logger.error(f"Migration failed: {e}")
+
+        # Force transition any existing NULL room configurations to 2-hour default
+        try:
+            db.session.execute(db.text("UPDATE room SET max_booking_hours = 2 WHERE max_booking_hours IS NULL"))
+            db.session.commit()
+        except Exception as e:
+            db.session.rollback()
+            app.logger.error(f"Failed to update default max_booking_hours: {e}")
+
+    # Database migration: add min_booking_hours column to room table if missing
+    with app.app_context():
+        try:
+            db.session.execute(db.text("SELECT min_booking_hours FROM room LIMIT 1"))
+        except Exception:
+            db.session.rollback()
+            try:
+                db.session.execute(db.text("ALTER TABLE room ADD COLUMN min_booking_hours FLOAT DEFAULT 3.0"))
+                db.session.commit()
+            except Exception as e:
+                db.session.rollback()
+                app.logger.error(f"Migration failed: {e}")
+
+        # Force transition any existing NULL room configurations to 3.0-hour default
+        try:
+            db.session.execute(db.text("UPDATE room SET min_booking_hours = 3.0 WHERE min_booking_hours IS NULL"))
+            db.session.commit()
+        except Exception as e:
+            db.session.rollback()
+            app.logger.error(f"Failed to update default min_booking_hours: {e}")
+
+    # Database migration: add parent_id column to booking table if missing
+    with app.app_context():
+        try:
+            db.session.execute(db.text("SELECT parent_id FROM booking LIMIT 1"))
+        except Exception:
+            db.session.rollback()
+            try:
+                db.session.execute(db.text("ALTER TABLE booking ADD COLUMN parent_id INTEGER DEFAULT NULL"))
+                db.session.commit()
+            except Exception as e:
+                db.session.rollback()
+                app.logger.error(f"Migration failed: {e}")
+
+    # Database migration: create slot_request table if missing
+    with app.app_context():
+        try:
+            db.session.execute(db.text("SELECT 1 FROM slot_request LIMIT 1"))
+        except Exception:
+            db.session.rollback()
+            try:
+                db.session.execute(db.text("""
+                    CREATE TABLE slot_request (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        booking_id INTEGER NOT NULL,
+                        user_id INTEGER NOT NULL,
+                        start_min INTEGER NOT NULL,
+                        end_min INTEGER NOT NULL,
+                        title VARCHAR(100) NOT NULL,
+                        status VARCHAR(20) DEFAULT 'pending',
+                        show_name BOOLEAN DEFAULT 0,
+                        show_contact BOOLEAN DEFAULT 0,
+                        acknowledged BOOLEAN DEFAULT 0,
+                        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                        FOREIGN KEY(booking_id) REFERENCES booking(id) ON DELETE CASCADE,
+                        FOREIGN KEY(user_id) REFERENCES user(id) ON DELETE CASCADE
+                    )
+                """))
+                db.session.commit()
+            except Exception as e:
+                db.session.rollback()
+                app.logger.error(f"Migration failed: {e}")
+
+    # Database migration: add show_name and show_contact columns to slot_request table if missing
+    with app.app_context():
+        for col, col_type in [("show_name", "BOOLEAN DEFAULT 0"), ("show_contact", "BOOLEAN DEFAULT 0")]:
+            try:
+                db.session.execute(db.text(f"SELECT {col} FROM slot_request LIMIT 1"))
+            except Exception:
+                db.session.rollback()
+                try:
+                    db.session.execute(db.text(f"ALTER TABLE slot_request ADD COLUMN {col} {col_type}"))
+                    db.session.commit()
+                except Exception as e:
+                    db.session.rollback()
+                    app.logger.error(f"Migration failed adding {col} to slot_request: {e}")
+
     return app
 
 
